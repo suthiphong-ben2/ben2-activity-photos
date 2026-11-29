@@ -324,6 +324,7 @@ function createEvent_(date, title) {
     const root = DriveApp.getFolderById(rootId_());
     const it = root.getFoldersByName(name);
     const f = it.hasNext() ? it.next() : root.createFolder(name);
+    shareFolder_(f);
     clearEventsCache_();
     return { id: f.getId(), name: name };
   } finally { lock.releaseLock(); }
@@ -426,6 +427,7 @@ function saveFaces_(eventId, entries) {
 
 function adminListEvents_() {
   clearEventsCache_();
+  try { shareAllEventFolders(); } catch (e) { console.warn('share: ' + e); }
   return listEvents_().map(ev => {
     const idx = readIndex_(ev.id);
     let photos = 0, faces = 0;
@@ -683,6 +685,28 @@ function shareStatus_() {
       return { id: ev.id, name: ev.name, count: sum.count, shared: !!pub, stale: !!pub && pub !== sum.cover };
     })
   };
+}
+
+/* ======================= แชร์โฟลเดอร์กิจกรรม ======================= */
+/*
+ * หน้าเว็บดึงรูปย่อจาก Google Drive โดยตรง (ไม่ผ่าน Apps Script → ไม่ใช้โควตา UrlFetch)
+ * จึงต้องตั้งโฟลเดอร์กิจกรรมเป็น "ทุกคนที่มีลิงก์ดูได้" — เฉพาะโฟลเดอร์กิจกรรม ไม่แตะโฟลเดอร์หลักและ _face_index
+ */
+function shareFolder_(folder) {
+  if (folder.getName() === INDEX_FOLDER_NAME) return false;
+  if (folder.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK) return false;
+  folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return true;
+}
+
+/** ตั้งแชร์ทุกโฟลเดอร์กิจกรรมที่ยังไม่ได้แชร์ (รันจาก editor ได้ และรันเองทุกครั้งที่เปิดหน้าผู้ดูแล) */
+function shareAllEventFolders() {
+  let changed = 0;
+  for (const ev of listEvents_()) {
+    if (shareFolder_(DriveApp.getFolderById(ev.id))) changed++;
+  }
+  Logger.log('ตั้งแชร์เพิ่ม ' + changed + ' โฟลเดอร์');
+  return changed;
 }
 
 /* ======================= ติดตั้งครั้งแรก ======================= */

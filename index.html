@@ -15,10 +15,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=6">
+<link rel="stylesheet" href="assets/style.css?v=7">
 <link rel="icon" type="image/png" href="favicon.png">
-<script src="config.js?v=6"></script>
-<script src="assets/common.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="assets/common.js?v=7"></script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -290,10 +290,26 @@ async function copyAlbum(a, btn) {
 $('lineBtn').onclick = () => curAlbum && shareLine(curAlbum);
 $('copyBtn').onclick = () => curAlbum && copyAlbum(curAlbum, $('copyBtn'));
 
-/* ---------- โหลดภาพย่อทีละไม่กี่รูป ---------- */
+/* ---------- โหลดภาพย่อ: ดึงจาก Google Drive ตรงๆ (โฟลเดอร์กิจกรรมแชร์แบบ "ทุกคนที่มีลิงก์")
+   ถ้าดึงตรงไม่ได้ (เช่น โฟลเดอร์ยังไม่ได้แชร์) ค่อยขอผ่าน Apps Script ---------- */
+const driveThumb = (id, size) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + size;
+const driveDownload = id => 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(id);
+function loadInto(img, id, size) {
+  return new Promise(resolve => {
+    let viaApi = false;
+    img.onload = () => { img.classList.add('loaded'); resolve(true); };
+    img.onerror = () => {
+      if (viaApi) { resolve(false); return; }
+      viaApi = true;
+      api('image', { id, size }).then(u => { img.src = u; }).catch(() => resolve(false));
+    };
+    img.referrerPolicy = 'no-referrer';
+    img.src = driveThumb(id, size);
+  });
+}
 const queue = [];
 let active = 0;
-const MAX_CONCURRENT = 4;
+const MAX_CONCURRENT = 6;
 const io = new IntersectionObserver(entries => entries.forEach(en => {
   if (en.isIntersecting) { io.unobserve(en.target); queue.push(en.target); pump(); }
 }), { rootMargin: '400px' });
@@ -302,9 +318,8 @@ function pump() {
     const img = queue.shift();
     if (!img.isConnected) continue;
     active++;
-    api('image', { id: img.dataset.id, size: +img.dataset.size || 400 })
-      .then(u => { img.src = u; img.classList.add('loaded'); })
-      .catch(() => img.parentElement.classList.add('err'))
+    loadInto(img, img.dataset.id, +img.dataset.size || 400)
+      .then(ok => { if (!ok) img.parentElement.classList.add('err'); })
       .finally(() => { active--; pump(); });
   }
 }
@@ -337,15 +352,9 @@ async function openLb(list, i) {
   $('lightbox').hidden = false;
   $('lbPrev').hidden = i <= 0;
   $('lbNext').hidden = i >= list.length - 1;
-  try {
-    const u = await api('image', { id: it.id, size: 1600 });
-    if (lbList[lbIndex] !== it) return;
-    $('lbImg').src = u;
-    $('lbImg').classList.add('loaded');
-    $('lbName').textContent = (i + 1) + ' / ' + list.length + (it.album ? ' · ' + it.album : '');
-  } catch (e) {
-    if (lbList[lbIndex] === it) $('lbName').textContent = 'โหลดรูปไม่สำเร็จ';
-  }
+  const ok = await loadInto($('lbImg'), it.id, 1600);
+  if (lbList[lbIndex] !== it) return;
+  $('lbName').textContent = ok ? (i + 1) + ' / ' + list.length + (it.album ? ' · ' + it.album : '') : 'โหลดรูปไม่สำเร็จ';
 }
 function closeLb() { lbIndex = -1; $('lightbox').hidden = true; }
 function step(d) { const j = lbIndex + d; if (j >= 0 && j < lbList.length) openLb(lbList, j); }
@@ -359,22 +368,10 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') step(-1);
   if (e.key === 'ArrowRight') step(1);
 });
-$('lbDl').onclick = async () => {
+/* ดาวน์โหลดไฟล์ต้นฉบับจาก Google Drive (เปิดแท็บใหม่) */
+$('lbDl').onclick = () => {
   const it = lbList[lbIndex];
-  if (!it) return;
-  const btn = $('lbDl');
-  btn.disabled = true; btn.textContent = 'กำลังเตรียมไฟล์…';
-  try {
-    const u = await api('image', { id: it.id, size: 2048 });
-    const a = document.createElement('a');
-    a.href = u;
-    a.download = it.name.replace(/\.[^.]+$/, '') + '.jpg';
-    document.body.appendChild(a); a.click(); a.remove();
-  } catch (e) {
-    $('lbName').textContent = 'ดาวน์โหลดไม่สำเร็จ: ' + errMsg(e);
-  } finally {
-    btn.disabled = false; btn.textContent = 'ดาวน์โหลด';
-  }
+  if (it) window.open(driveDownload(it.id), '_blank', 'noopener');
 };
 
 /* ---------- ค้นหาด้วยใบหน้า ---------- */
