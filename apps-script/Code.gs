@@ -249,8 +249,26 @@ function listPhotos_(eventId) {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('ph_' + eventId);
   if (hit) return JSON.parse(hit);
-  const list = listImages_(DriveApp.getFolderById(eventId), []);
-  list.sort((a, b) => a.name.localeCompare(b.name));
+  // ใช้ Drive API ครั้งละ 1,000 ไฟล์ (เร็วกว่า DriveApp) พร้อมวันที่อัปโหลด t (มิลลิวินาที) ไว้ให้หน้าเว็บเรียงลำดับ
+  const list = [];
+  const stack = [eventId];
+  while (stack.length) {
+    const fid = stack.pop();
+    let token;
+    do {
+      const res = Drive.Files.list({
+        q: "'" + fid + "' in parents and trashed = false and (mimeType contains 'image/' or mimeType = 'application/vnd.google-apps.folder')",
+        fields: 'nextPageToken, files(id, name, mimeType, createdTime)', pageSize: 1000, pageToken: token,
+        supportsAllDrives: true, includeItemsFromAllDrives: true
+      });
+      for (const f of res.files || []) {
+        if (f.mimeType === 'application/vnd.google-apps.folder') stack.push(f.id);
+        else list.push({ id: f.id, name: f.name, t: Date.parse(f.createdTime) || 0 });
+      }
+      token = res.nextPageToken;
+    } while (token);
+  }
+  list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   try { cache.put('ph_' + eventId, JSON.stringify(list), 300); } catch (e) {}
   return list;
 }

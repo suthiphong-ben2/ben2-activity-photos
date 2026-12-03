@@ -15,10 +15,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=7">
+<link rel="stylesheet" href="assets/style.css?v=8">
 <link rel="icon" type="image/png" href="favicon.png">
-<script src="config.js?v=7"></script>
-<script src="assets/common.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="assets/common.js?v=8"></script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -60,6 +60,14 @@
           <button class="btn line small" id="lineBtn">แชร์ไป LINE</button>
           <button class="btn ghost small" id="copyBtn">คัดลอกข้อความ + ลิงก์</button>
         </div>
+      </div>
+      <div class="sort-row" id="sortRow" hidden>
+        <label for="sortSel" class="lbl">เรียงรูปตาม</label>
+        <select id="sortSel">
+          <option value="name">ชื่อไฟล์ (ตามลำดับที่ถ่าย)</option>
+          <option value="new">อัปโหลดล่าสุดก่อน</option>
+          <option value="old">อัปโหลดเก่าสุดก่อน</option>
+        </select>
       </div>
       <p id="albumStatus" class="status" style="margin-top:0"></p>
       <div id="albumGrid" class="grid"></div>
@@ -236,13 +244,15 @@ async function openAlbum(id) {
   $('albumGrid').querySelectorAll('img').forEach(i => io.unobserve(i));
   $('albumGrid').innerHTML = '';
   $('moreBtn').hidden = true;
+  $('sortRow').hidden = true;
   albumItems = [];
   setStatus('albumStatus', 'กำลังโหลดรูป…');
   try {
     albumList = await api('photos', { eventId: id });
-    albumShown = 0;
     setStatus('albumStatus', albumList.length ? '' : 'อัลบั้มนี้ยังไม่มีรูป');
-    showMore();
+    // ซ่อนตัวเลือกเรียง ถ้าหลังบ้านยังไม่ส่งวันที่อัปโหลด (t) มา
+    $('sortRow').hidden = albumList.length < 2 || !albumList.some(p => p.t);
+    applySort();
   } catch (e) {
     setStatus('albumStatus', 'โหลดไม่สำเร็จ: ' + errMsg(e), 'error');
   }
@@ -254,6 +264,27 @@ function showMore() {
   $('moreBtn').hidden = albumShown >= albumList.length;
 }
 $('moreBtn').onclick = showMore;
+
+/* ---------- เรียงรูปในอัลบั้ม (จำค่าที่เลือกไว้ในเครื่อง) ---------- */
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+const SORTS = {
+  name: byName,
+  new: (a, b) => (b.t || 0) - (a.t || 0) || byName(a, b),
+  old: (a, b) => (a.t || 0) - (b.t || 0) || byName(a, b),
+};
+try { const v = localStorage.getItem('ben2ph-sort'); if (SORTS[v]) $('sortSel').value = v; } catch (e) {}
+function applySort() {
+  albumList.sort(SORTS[$('sortSel').value] || byName);
+  $('albumGrid').querySelectorAll('img').forEach(i => io.unobserve(i));
+  $('albumGrid').innerHTML = '';
+  albumItems = [];
+  albumShown = 0;
+  showMore();
+}
+$('sortSel').onchange = () => {
+  try { localStorage.setItem('ben2ph-sort', $('sortSel').value); } catch (e) {}
+  applySort();
+};
 /* ---------- แชร์อัลบั้มไป LINE ---------- */
 const SHARE_BASE = String(window.BEN2PH_SHARE_URL || (location.origin + location.pathname)).replace(/[?#].*$/, '');
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
