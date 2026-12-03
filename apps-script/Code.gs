@@ -712,12 +712,14 @@ function shareStatus_() {
  */
 function shareFolder_(folder) {
   if (folder.getName() === INDEX_FOLDER_NAME) return false;
-  if (folder.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK) return false;
+  if (folder.getSharingAccess() === DriveApp.Access.ANYONE_WITH_LINK &&
+      folder.getSharingPermission() === DriveApp.Permission.VIEW) return false;
+  // ตั้งเป็น "ทุกคนที่มีลิงก์ ดูได้อย่างเดียว" (ถ้าเดิมเป็น "แก้ไขได้" จะลดเหลือดูได้)
   folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return true;
 }
 
-/** ตั้งแชร์ทุกโฟลเดอร์กิจกรรมที่ยังไม่ได้แชร์ (รันจาก editor ได้ และรันเองทุกครั้งที่เปิดหน้าผู้ดูแล) */
+/** ตั้งทุกโฟลเดอร์กิจกรรมเป็น "ทุกคนที่มีลิงก์ ดูได้อย่างเดียว" (รันจาก editor ได้ และรันเองทุกครั้งที่เปิดหน้าผู้ดูแล) */
 function shareAllEventFolders() {
   let changed = 0;
   for (const ev of listEvents_()) {
