@@ -273,7 +273,7 @@ function listPhotos_(eventId) {
   return list;
 }
 
-/** จำนวนรูป + รูปปก (รูปแรกตามชื่อไฟล์) ของกิจกรรม — แคช 6 ชั่วโมง ล้างเมื่อมีการอัปโหลด */
+/** จำนวนรูป + รูปปก (รูปแรกตามชื่อไฟล์) ของกิจกรรม — แคช 30 นาที (ยังไม่มีรูป 1 นาที) ล้างเมื่ออัปโหลดผ่านระบบ */
 function summary_(eventId) {
   const cache = CacheService.getScriptCache();
   const hit = cache.get('sum_' + eventId);
@@ -297,7 +297,8 @@ function summary_(eventId) {
     } while (token);
   }
   const out = { count: count, cover: cover };
-  cache.put('sum_' + eventId, JSON.stringify(out), 21600);
+  // ยังไม่มีรูป → จำไว้แค่ 1 นาที (เผื่อมีคนกำลังใส่รูปผ่าน Drive) · มีรูปแล้ว → 30 นาที
+  cache.put('sum_' + eventId, JSON.stringify(out), count ? 1800 : 60);
   return out;
 }
 
@@ -727,6 +728,14 @@ function shareAllEventFolders() {
   }
   Logger.log('ตั้งแชร์เพิ่ม ' + changed + ' โฟลเดอร์');
   return changed;
+}
+
+/** ล้างจำนวนรูป/รายการรูปที่จำไว้ของทุกอัลบั้ม (รันจาก editor เมื่อใส่รูปผ่าน Drive แล้วหน้าเว็บยังไม่อัปเดต) */
+function clearAlbumCache() {
+  const keys = ['events'];
+  for (const ev of listEvents_()) keys.push('sum_' + ev.id, 'ph_' + ev.id);
+  CacheService.getScriptCache().removeAll(keys);
+  Logger.log('ล้างแคช ' + keys.length + ' รายการ');
 }
 
 /* ======================= ติดตั้งครั้งแรก ======================= */
