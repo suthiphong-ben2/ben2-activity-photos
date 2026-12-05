@@ -160,5 +160,24 @@ a.album{text-decoration:none}
 .btn.line:hover{filter:brightness(1.05)}
 .card-share{position:absolute;top:8px;right:8px;font:inherit;font-size:11px;font-weight:700;letter-spacing:.02em;background:#06C755;color:#fff;border:0;border-radius:999px;padding:3px 9px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .card-share:hover{filter:brightness(1.08)}
-.sort-row{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.sort-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
+.sort-row label{white-space:nowrap}
+.sort-row .sel-toggle{margin-left:auto}
+@media (max-width:600px){.sort-row select{flex:1;min-width:0}.sort-row .sel-toggle{margin-left:0;flex-basis:100%}}
 .sort-row select{width:auto;min-width:220px}
+
+/* ---------- เลือกหลายรูป ---------- */
+.tile .chk{display:none;position:absolute;top:6px;left:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(10,18,40,.35);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.selecting .tile .chk{display:block}
+.selecting .tile img{transition:transform .15s,opacity .25s}
+.tile.sel .chk{background:var(--gold);border-color:#fff}
+.tile.sel .chk::after{content:'';position:absolute;left:7px;top:3px;width:6px;height:11px;border:solid var(--brand);border-width:0 3px 3px 0;transform:rotate(45deg)}
+.tile.sel img{transform:scale(.9);border-radius:6px}
+.tile.sel{outline:3px solid var(--gold);outline-offset:-3px}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--surface);border-top:3px solid var(--gold);box-shadow:0 -4px 16px rgba(10,18,40,.15);padding-bottom:env(safe-area-inset-bottom,0)}
+.selbar-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-block:10px}
+.selbar-sp{flex:1}
+.selbar-note{flex-basis:100%;font-size:13px;color:var(--muted);min-height:1em}
+.selbar-note:empty{display:none}
+body.has-selbar{padding-bottom:110px}
+@media (max-width:600px){.selbar-in b{flex-basis:100%}.selbar-sp{display:none}}

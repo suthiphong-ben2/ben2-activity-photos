@@ -15,10 +15,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=9">
 <link rel="icon" type="image/png" href="favicon.png">
-<script src="config.js?v=8"></script>
-<script src="assets/common.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="assets/common.js?v=9"></script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -68,6 +68,7 @@
           <option value="new">อัปโหลดล่าสุดก่อน</option>
           <option value="old">อัปโหลดเก่าสุดก่อน</option>
         </select>
+        <button class="btn ghost small sel-toggle" data-ctx="album">เลือกหลายรูปเพื่อดาวน์โหลด</button>
       </div>
       <p id="albumStatus" class="status" style="margin-top:0"></p>
       <div id="albumGrid" class="grid"></div>
@@ -99,7 +100,10 @@
           <a href="#optout">ไม่ต้องการให้ระบบค้นเจอหน้าคุณ?</a></p>
         <p id="faceStatus" class="status"></p>
       </div>
-      <div id="faceGrid" class="grid" style="margin-top:14px"></div>
+      <div class="sort-row" id="faceSelRow" style="margin-top:14px" hidden>
+        <button class="btn ghost small sel-toggle" data-ctx="face">เลือกหลายรูปเพื่อดาวน์โหลด</button>
+      </div>
+      <div id="faceGrid" class="grid"></div>
     </section>
 
     <!-- ===== ไม่ให้ค้นเจอหน้า ===== -->
@@ -135,6 +139,18 @@
   </div>
 </div>
 
+<div id="selBar" class="selbar" hidden>
+  <div class="wrap selbar-in">
+    <b id="selCount">เลือก 0 รูป</b>
+    <button id="selAll" class="btn ghost small">เลือกทั้งหมด</button>
+    <span class="selbar-sp"></span>
+    <button id="selDl" class="btn primary small" disabled>ดาวน์โหลด</button>
+    <button id="selSave" class="btn line small" hidden>บันทึกลงเครื่อง</button>
+    <button id="selCancel" class="btn ghost small">ยกเลิก</button>
+    <div id="selProg" class="selbar-note"></div>
+  </div>
+</div>
+
 <footer class="credit"><div class="wrap">พัฒนาระบบโดย <b>ครูสุทธิพงษ์ สุขสร้อย</b> · โรงเรียนเบญจมราชรังสฤษฎิ์ ๒</div></footer>
 
 <script>
@@ -158,6 +174,7 @@ function show(view) {
 }
 function route() {
   closeLb();
+  exitSelect();
   const h = location.hash;
   let m;
   if (h === '#face') { show('face'); loadModels().catch(() => {}); }
@@ -365,8 +382,13 @@ function addTiles(grid, items, store, captionOf) {
     const cap = document.createElement('span');
     cap.className = 'cap';
     cap.textContent = captionOf ? captionOf(it) : '';
-    tile.append(img, cap);
-    tile.onclick = () => openLb(store, store.indexOf(it));
+    const chk = document.createElement('span');
+    chk.className = 'chk';
+    chk.setAttribute('aria-hidden', 'true');
+    tile.dataset.id = it.id;
+    if (SEL.ids.has(it.id)) tile.classList.add('sel');
+    tile.append(img, cap, chk);
+    tile.onclick = () => SEL.on ? toggleSel(it, tile) : openLb(store, store.indexOf(it));
     grid.appendChild(tile);
     io.observe(img);
   }
@@ -427,6 +449,8 @@ $('selfieInput').onchange = async e => {
   $('faceGrid').querySelectorAll('img').forEach(i => io.unobserve(i));
   $('faceGrid').innerHTML = '';
   faceItems = [];
+  exitSelect();
+  $('faceSelRow').hidden = true;
   try {
     const faces = await faceFromFile(file, 'selfie', 'faceStatus');
     if (!faces.length) return setStatus('faceStatus', 'ไม่พบใบหน้าในรูป ลองใช้รูปที่หน้าชัดและสว่างกว่านี้', 'error');
@@ -439,6 +463,7 @@ $('selfieInput').onchange = async e => {
     setStatus('faceStatus', 'พบ ' + out.results.length + ' รูป (แตะรูปเพื่อดูใหญ่และดาวน์โหลด)', 'ok');
     const titles = Object.fromEntries(ALBUMS.map(a => [a.id, a.title]));
     addTiles($('faceGrid'), out.results.map(r => ({ id: r.id, name: r.name, album: titles[r.eventId] || '' })), faceItems, it => it.album);
+    $('faceSelRow').hidden = false;
   } catch (err) {
     setStatus('faceStatus', 'เกิดข้อผิดพลาด: ' + errMsg(err), 'error');
   }
@@ -459,6 +484,174 @@ $('ooInput').onchange = async e => {
     setStatus('ooStatus', 'เรียบร้อย ลบใบหน้าที่ตรงกับคุณออกจากดัชนีแล้ว ' + r.removed + ' ใบหน้า', 'ok');
   } catch (err) {
     setStatus('ooStatus', 'ส่งคำขอไม่สำเร็จ: ' + errMsg(err), 'error');
+  }
+};
+
+/* ---------- เลือกหลายรูปแล้วดาวน์โหลด ----------
+   คอม: รวมเป็นไฟล์ .zip (ไฟล์ต้นฉบับจาก Drive) · มือถือ: บันทึกลงคลังรูปผ่านเมนูแชร์ของเครื่อง */
+const SEL = { on: false, ctx: '', ids: new Map(), files: null };
+const ZIP_PART = 200;          // รูปต่อไฟล์ zip (กันหน่วยความจำเต็ม)
+const SHARE_MAX = 30;          // มือถือ: บันทึกผ่านเมนูแชร์ได้ครั้งละไม่เกินนี้
+const IN_LINE = /\bLine\//i.test(navigator.userAgent);
+const driveOrig = id => 'https://drive.usercontent.google.com/download?id=' + encodeURIComponent(id) + '&export=download';
+const driveBig = id => 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w4000';
+
+function selGrid() { return SEL.ctx === 'face' ? $('faceGrid') : $('albumGrid'); }
+function selPool() { return SEL.ctx === 'face' ? faceItems : albumList; }
+function enterSelect(ctx) {
+  SEL.on = true; SEL.ctx = ctx; SEL.ids.clear(); SEL.files = null;
+  selGrid().classList.add('selecting');
+  $('selBar').hidden = false;
+  document.body.classList.add('has-selbar');
+  document.querySelectorAll('.sel-toggle').forEach(b => b.textContent = 'เลิกเลือก');
+  updateSelBar();
+}
+function exitSelect() {
+  if (!SEL.on && $('selBar').hidden) return;
+  SEL.on = false; SEL.ids.clear(); SEL.files = null;
+  ['albumGrid', 'faceGrid'].forEach(g => { $(g).classList.remove('selecting'); $(g).querySelectorAll('.tile.sel').forEach(t => t.classList.remove('sel')); });
+  $('selBar').hidden = true;
+  document.body.classList.remove('has-selbar');
+  document.querySelectorAll('.sel-toggle').forEach(b => b.textContent = 'เลือกหลายรูปเพื่อดาวน์โหลด');
+  $('selProg').textContent = '';
+}
+function toggleSel(it, tile) {
+  if (SEL.ids.has(it.id)) { SEL.ids.delete(it.id); tile.classList.remove('sel'); }
+  else { SEL.ids.set(it.id, { id: it.id, name: it.name }); tile.classList.add('sel'); }
+  SEL.files = null;
+  updateSelBar();
+}
+function updateSelBar() {
+  const n = SEL.ids.size, all = selPool().length;
+  $('selCount').textContent = 'เลือก ' + n.toLocaleString('th-TH') + ' รูป';
+  $('selAll').textContent = n && n >= all ? 'ไม่เลือกเลย' : 'เลือกทั้งหมด (' + all.toLocaleString('th-TH') + ')';
+  $('selDl').disabled = !n;
+  $('selSave').hidden = !SEL.files;
+  if (!SEL.files) $('selProg').textContent = n ? '' : 'แตะรูปเพื่อเลือก';
+}
+document.querySelectorAll('.sel-toggle').forEach(b => b.onclick = () => SEL.on ? exitSelect() : enterSelect(b.dataset.ctx));
+$('selCancel').onclick = exitSelect;
+$('selAll').onclick = () => {
+  const pool = selPool();
+  if (SEL.ids.size >= pool.length) SEL.ids.clear();
+  else pool.forEach(it => SEL.ids.set(it.id, { id: it.id, name: it.name }));
+  selGrid().querySelectorAll('.tile').forEach(t => t.classList.toggle('sel', SEL.ids.has(t.dataset.id)));
+  SEL.files = null;
+  updateSelBar();
+};
+
+async function fetchPhoto(it) {
+  for (const url of [driveOrig(it.id), driveBig(it.id)]) {
+    try {
+      const r = await fetch(url, { referrerPolicy: 'no-referrer' });
+      const type = r.headers.get('content-type') || '';
+      if (r.ok && type.startsWith('image/')) return await r.blob();
+    } catch (e) {}
+  }
+  throw new Error('โหลดไม่ได้');
+}
+/** ดึงรูปที่เลือกทีละ 4 ไฟล์ คืน [{name, blob}] */
+async function fetchSelected(list, label) {
+  const out = new Array(list.length);
+  let done = 0, fail = 0, i = 0;
+  const used = new Set();
+  const uniq = name => {
+    let n = name || 'photo.jpg', k = 1;
+    while (used.has(n.toLowerCase())) n = name.replace(/(\.[^.]*)?$/, m => '-' + (++k) + m);
+    used.add(n.toLowerCase());
+    return n;
+  };
+  async function worker() {
+    while (i < list.length) {
+      const j = i++;
+      try { out[j] = { name: uniq(list[j].name), blob: await fetchPhoto(list[j]) }; } catch (e) { fail++; }
+      done++;
+      $('selProg').textContent = label + ' ' + done + ' / ' + list.length + ' รูป' + (fail ? ' · ไม่สำเร็จ ' + fail : '');
+    }
+  }
+  await Promise.all([1, 2, 3, 4].map(worker));
+  return { files: out.filter(Boolean), fail };
+}
+function loadZipLib() {
+  if (window.JSZip) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload = res; s.onerror = () => rej(new Error('โหลดตัวสร้างไฟล์ zip ไม่สำเร็จ'));
+    document.head.appendChild(s);
+  });
+}
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function zipBaseName() {
+  if (SEL.ctx === 'face') return 'รูปของฉัน';
+  const t = ($('albumTitle').textContent || 'ภาพกิจกรรม').replace(/[\\/:*?"<>|]/g, '-').trim();
+  return t.slice(0, 80) || 'ภาพกิจกรรม';
+}
+const canShareFiles = () => {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/jpeg' })], 'x.jpg', { type: 'image/jpeg' })] })); }
+  catch (e) { return false; }
+};
+
+$('selDl').onclick = async () => {
+  const list = [...SEL.ids.values()];
+  if (!list.length) return;
+  const btns = ['selDl', 'selAll', 'selCancel'].map($);
+  btns.forEach(b => b.disabled = true);
+  try {
+    // มือถือ: เตรียมไฟล์ แล้วให้กด "บันทึกลงเครื่อง" (เมนูแชร์ต้องเปิดจากการแตะโดยตรง)
+    if (IS_MOBILE && list.length <= SHARE_MAX && canShareFiles()) {
+      const r = await fetchSelected(list, 'กำลังเตรียม');
+      SEL.files = r.files.map(f => new File([f.blob], f.name, { type: f.blob.type || 'image/jpeg' }));
+      updateSelBar();
+      $('selProg').textContent = 'พร้อมแล้ว ' + SEL.files.length + ' รูป' + (r.fail ? ' (ไม่สำเร็จ ' + r.fail + ')' : '') +
+        ' · กด "บันทึกลงเครื่อง" แล้วเลือก "บันทึกรูปภาพ"';
+      return;
+    }
+    await loadZipLib();
+    const parts = Math.ceil(list.length / ZIP_PART);
+    let ok = 0, fail = 0;
+    for (let p = 0; p < parts; p++) {
+      const chunk = list.slice(p * ZIP_PART, (p + 1) * ZIP_PART);
+      const tag = parts > 1 ? ' (ชุด ' + (p + 1) + '/' + parts + ')' : '';
+      const r = await fetchSelected(chunk, 'กำลังโหลดรูป' + tag);
+      ok += r.files.length; fail += r.fail;
+      const zip = new JSZip();
+      r.files.forEach(f => zip.file(f.name, f.blob));
+      $('selProg').textContent = 'กำลังรวมไฟล์ zip' + tag + '…';
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+      saveBlob(blob, zipBaseName() + (parts > 1 ? '-ชุด' + (p + 1) : '') + '.zip');
+    }
+    $('selProg').textContent = 'ดาวน์โหลดแล้ว ' + ok + ' รูป' + (parts > 1 ? ' ใน ' + parts + ' ไฟล์ zip' : ' (ไฟล์ zip)') +
+      (fail ? ' · ไม่สำเร็จ ' + fail + ' รูป' : '') +
+      (IN_LINE ? ' · ถ้าไม่มีไฟล์ขึ้น ให้กดเมนู ⋮ แล้วเลือก "เปิดในเบราว์เซอร์" แล้วลองใหม่' : '');
+  } catch (e) {
+    $('selProg').textContent = 'ดาวน์โหลดไม่สำเร็จ: ' + errMsg(e);
+  } finally {
+    btns.forEach(b => b.disabled = false);
+    $('selDl').disabled = !SEL.ids.size;
+  }
+};
+$('selSave').onclick = async () => {
+  if (!SEL.files || !SEL.files.length) return;
+  try {
+    await navigator.share({ files: SEL.files });
+    $('selProg').textContent = 'บันทึกเรียบร้อย';
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    // แชร์ไม่ได้ (เช่นในแอป LINE) → ดาวน์โหลดเป็น zip แทน
+    try {
+      await loadZipLib();
+      const zip = new JSZip();
+      SEL.files.forEach(f => zip.file(f.name, f));
+      saveBlob(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), zipBaseName() + '.zip');
+      $('selProg').textContent = 'บันทึกเป็นไฟล์ zip แล้ว' + (IN_LINE ? ' · ถ้าไม่มีไฟล์ขึ้น ให้เปิดหน้านี้ใน Safari/Chrome' : '');
+    } catch (e2) { $('selProg').textContent = 'บันทึกไม่สำเร็จ: ' + errMsg(e2); }
   }
 };
 
