@@ -244,10 +244,10 @@ function listImages_(folder, out) {
   return out;
 }
 
-function listPhotos_(eventId) {
+function listPhotos_(eventId, force) {
   assertEvent_(eventId);
   const cache = CacheService.getScriptCache();
-  const hit = cacheGetBig_(cache, 'ph_' + eventId);
+  const hit = force ? null : cacheGetBig_(cache, 'ph_' + eventId);
   if (hit) {
     // ถ้าจำนวนรูปล่าสุด (แคช 30 นาที) ไม่ตรงกับรายการที่จำไว้ แปลว่ามีคนเพิ่ม/ลบรูปผ่าน Drive → อ่านใหม่
     const sum = cache.get('sum_' + eventId);
@@ -755,6 +755,26 @@ function shareAllEventFolders() {
   }
   Logger.log('ตั้งแชร์เพิ่ม ' + changed + ' โฟลเดอร์');
   return changed;
+}
+
+/** อ่านรายการรูปของทุกอัลบั้มใหม่ล่วงหน้า (ตัวตั้งเวลาเรียกทุก 4 ชม.) — นักเรียนจะไม่ต้องรออัลบั้มใหญ่โหลดนาน */
+function warmPhotoCache() {
+  const t0 = Date.now();
+  let n = 0;
+  for (const ev of listEvents_()) {
+    if (Date.now() - t0 > 5 * 60 * 1000) break;   // กันเกินเวลา 6 นาทีของ Apps Script
+    try { listPhotos_(ev.id, true); n++; } catch (e) {}
+  }
+  Logger.log('อ่านรายการรูปใหม่ ' + n + ' อัลบั้ม ใช้ ' + Math.round((Date.now() - t0) / 1000) + ' วินาที');
+}
+
+/** รันครั้งเดียวจาก editor: ตั้งเวลาให้ warmPhotoCache ทำงานทุก 4 ชั่วโมง */
+function setupWarmTrigger() {
+  for (const t of ScriptApp.getProjectTriggers()) {
+    if (t.getHandlerFunction() === 'warmPhotoCache') ScriptApp.deleteTrigger(t);
+  }
+  ScriptApp.newTrigger('warmPhotoCache').timeBased().everyHours(4).create();
+  Logger.log('ตั้งเวลาเรียบร้อย: warmPhotoCache ทุก 4 ชั่วโมง');
 }
 
 /** ล้างจำนวนรูป/รายการรูปที่จำไว้ของทุกอัลบั้ม (รันจาก editor เมื่อใส่รูปผ่าน Drive แล้วหน้าเว็บยังไม่อัปเดต) */
