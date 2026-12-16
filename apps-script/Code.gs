@@ -247,8 +247,13 @@ function listImages_(folder, out) {
 function listPhotos_(eventId) {
   assertEvent_(eventId);
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('ph_' + eventId);
-  if (hit) return JSON.parse(hit);
+  const hit = cacheGetBig_(cache, 'ph_' + eventId);
+  if (hit) {
+    // ถ้าจำนวนรูปล่าสุด (แคช 30 นาที) ไม่ตรงกับรายการที่จำไว้ แปลว่ามีคนเพิ่ม/ลบรูปผ่าน Drive → อ่านใหม่
+    const sum = cache.get('sum_' + eventId);
+    const cnt = sum ? JSON.parse(sum).count : hit.length;
+    if (cnt === hit.length) return hit.map(r => ({ id: r[0], name: r[1], t: r[2] }));
+  }
   // ใช้ Drive API ครั้งละ 1,000 ไฟล์ (เร็วกว่า DriveApp) พร้อมวันที่อัปโหลด t (มิลลิวินาที) ไว้ให้หน้าเว็บเรียงลำดับ
   const list = [];
   const stack = [eventId];
@@ -269,8 +274,30 @@ function listPhotos_(eventId) {
     } while (token);
   }
   list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  try { cache.put('ph_' + eventId, JSON.stringify(list), 300); } catch (e) {}
+  // อัลบั้มใหญ่ (หลายพันรูป) เกินขนาดแคชต่อช่อง 100KB → แบ่งเก็บหลายช่อง จำไว้ 6 ชม. (ล้างเมื่ออัปโหลดผ่านระบบ)
+  try { cachePutBig_(cache, 'ph_' + eventId, list.map(f => [f.id, f.name, f.t]), 21600); } catch (e) {}
   return list;
+}
+
+/** เก็บค่าใหญ่ในแคชโดยแบ่งเป็นช่องละ ≤ ~96KB (ภาษาไทย 3 ไบต์/ตัว) */
+function cachePutBig_(cache, key, obj, ttl) {
+  const s = JSON.stringify(obj), CH = 32000;
+  if (s.length <= CH) { cache.put(key, s, ttl); return; }
+  const parts = {}, n = Math.ceil(s.length / CH), stamp = Date.now().toString(36);
+  for (let i = 0; i < n; i++) parts[key + '~' + stamp + '~' + i] = s.slice(i * CH, (i + 1) * CH);
+  cache.putAll(parts, ttl);
+  cache.put(key, '#' + stamp + ':' + n, ttl);   // ใส่ตัวชี้ทีหลัง กันอ่านเจอข้อมูลไม่ครบ
+}
+function cacheGetBig_(cache, key) {
+  const head = cache.get(key);
+  if (!head) return null;
+  if (head[0] !== '#') return JSON.parse(head);
+  const m = head.slice(1).split(':'), keys = [];
+  for (let i = 0; i < Number(m[1]); i++) keys.push(key + '~' + m[0] + '~' + i);
+  const got = cache.getAll(keys);
+  let s = '';
+  for (const k of keys) { if (got[k] == null) return null; s += got[k]; }
+  try { return JSON.parse(s); } catch (e) { return null; }
 }
 
 /** จำนวนรูป + รูปปก (รูปแรกตามชื่อไฟล์) ของกิจกรรม — แคช 30 นาที (ยังไม่มีรูป 1 นาที) ล้างเมื่ออัปโหลดผ่านระบบ */
