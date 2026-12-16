@@ -181,3 +181,63 @@ a.album{text-decoration:none}
 .selbar-note:empty{display:none}
 body.has-selbar{padding-bottom:110px}
 @media (max-width:600px){.selbar-in b{flex-basis:100%}.selbar-sp{display:none}}
+
+/* ================= ธีม A: เข้ม หรู แบบแกลเลอรี (16 ธ.ค. 2569) ================= */
+:root{
+  --bg:#070C1C; --surface:#0F1730; --sunk:#16214A; --line:#22305E; --fg:#EEF2FF; --muted:#98A3C7;
+  --accent:#E2B33C; --accent-fg:#0A1024; --gold:#E2B33C; --ok:#3CCB8A; --danger:#FF7A6B;
+  color-scheme:dark;
+}
+body{background:radial-gradient(1200px 520px at 70% -10%,#1A2F7A55,transparent) no-repeat,var(--bg)}
+header.top{background:transparent;border-bottom:1px solid #E2B33C55}
+header.top h1{font-size:24px;letter-spacing:.02em}
+header.top h1 .nowrap{color:var(--gold)}
+.term{color:var(--muted)}
+.admin-link{background:var(--gold);color:#0A1024}
+.admin-link.ghost{color:#EEF2FF;border-color:#ffffff40}
+nav.tabs button{background:transparent;border-color:#33447a;color:#C9D2F0}
+nav.tabs button[aria-selected="true"]{box-shadow:none}
+.chip{background:transparent;border-color:#33447a;color:#C9D2F0}
+.chip:hover{border-color:var(--gold);color:#fff}
+.chip[aria-pressed="true"]{background:var(--gold);color:#0A1024;border-color:var(--gold);box-shadow:none}
+input[type=text],input[type=password],input[type=date],input[type=search],input[type=number],select{background:#0B1328;border-color:#2A3A70;color:#fff}
+input::placeholder{color:#7381AA}
+.box{border-color:var(--line);border-radius:14px}
+.btn.primary{background:var(--gold);color:#0A1024;box-shadow:none}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--gold);border-color:#E2B33C88}
+.btn.ghost:hover{border-color:var(--gold);color:#FFD56B;background:#E2B33C14}
+.face-cta{background:linear-gradient(90deg,#16214A,#0F1730);border:1px solid #2A3A70;border-left:4px solid var(--gold);border-radius:12px}
+.year-head h2{font-size:34px;color:#fff}
+.year-head h2::after{content:'';display:block;width:56px;height:3px;background:var(--gold);margin-top:8px}
+.albums{gap:18px}
+.album{position:relative;border:0;border-radius:14px;background:#000;box-shadow:0 2px 10px #0006}
+.album:hover{box-shadow:0 12px 32px #000b}
+.album .cover{aspect-ratio:4/5;background:var(--sunk)}
+.album .cover img{transition:transform .6s,opacity .25s}
+.album:hover .cover img{transform:scale(1.06)}
+.album .meta{position:absolute;left:0;right:0;bottom:0;padding:48px 14px 14px;background:linear-gradient(transparent,rgba(4,8,20,.94) 55%);pointer-events:none}
+.album .meta b{color:#fff;font-size:17px}
+.album .meta span{color:var(--gold)}
+.album .count{top:10px;left:10px;right:auto;bottom:auto;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);border:1px solid #ffffff33}
+@media (max-width:600px){.album .meta{padding:36px 10px 10px}.album .meta b{font-size:14px}.year-head h2{font-size:26px}header.top h1{font-size:17px}}
+.album-head h2{font-size:30px;color:#fff}
+.album-head .sub{color:var(--gold)}
+.linkbtn{color:var(--gold)}
+.tile{border-radius:8px}
+.tile img{transition:transform .4s,opacity .25s}
+.tile:hover img.loaded{transform:scale(1.05)}
+.selecting .tile:hover img.loaded{transform:none}
+.tile.sel img,.tile.sel:hover img.loaded{transform:scale(.9)}
+.lb{background:rgba(3,6,14,.97)}
+.selbar{background:#0B1328;box-shadow:0 -6px 24px #000a}
+.drop{background:#0B1328;border-color:#2A3A70}
+.drop.over{border-color:var(--gold);background:#E2B33C10}
+.pill{background:#16214A;color:#B8C2E2}
+.log{background:#050914;border:1px solid var(--line)}
+footer.credit{background:#050914;border-top:1px solid #E2B33C55;color:#8C97BC}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+body>.wrap{flex:1;width:100%}
+footer.credit{margin-top:auto}
+main a:not(.btn):not(.album):not(.linkbtn){color:#FFD56B}
+@media (max-width:600px){.album-head h2{font-size:22px}}
