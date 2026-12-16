@@ -8,10 +8,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=10">
+<link rel="stylesheet" href="assets/style.css?v=11">
 <link rel="icon" type="image/png" href="favicon.png">
-<script src="config.js?v=10"></script>
-<script src="assets/common.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="assets/common.js?v=11"></script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -52,6 +52,7 @@
         </div>
         <div id="newEv" class="row" style="margin-top:10px">
           <label class="field"><span class="lbl">วันที่จัดกิจกรรม</span><input type="date" id="evDate"></label>
+          <label class="field"><span class="lbl">ถึงวันที่ (ถ้าจัดหลายวัน)</span><input type="date" id="evEnd"></label>
           <label class="field grow"><span class="lbl">ชื่อกิจกรรม</span><input type="text" id="evTitle" maxlength="150" placeholder="เช่น กีฬาสีภายใน ปีการศึกษา 2569"></label>
         </div>
         <div id="oldEv" class="row" style="margin-top:10px" hidden>
@@ -140,6 +141,8 @@ document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => {
   $('oldEv').hidden = !old; $('newEv').hidden = old;
 });
 $('evDate').value = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+$('evDate').onchange = () => { $('evEnd').min = $('evDate').value; if ($('evEnd').value && $('evEnd').value < $('evDate').value) $('evEnd').value = ''; };
+$('evEnd').min = $('evDate').value;
 
 async function loadEvents(selectId) {
   try {
@@ -162,8 +165,10 @@ async function targetEvent() {
   const d = $('evDate').value, title = $('evTitle').value.trim();
   if (!d) throw new Error('กรุณาเลือกวันที่จัดกิจกรรม');
   if (!title) throw new Error('กรุณาใส่ชื่อกิจกรรม');
-  const [y, m, dd] = d.split('-');
-  const ev = await api('createEvent', Object.assign({ date: (+y + 543) + '-' + m + '-' + dd, title }, CRED));
+  const e = $('evEnd').value;
+  if (e && e < d) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มกิจกรรม');
+  const be = v => { const [y, m, dd] = v.split('-'); return (+y + 543) + '-' + m + '-' + dd; };
+  const ev = await api('createEvent', Object.assign({ date: be(d), endDate: e && e !== d ? be(e) : '', title }, CRED));
   // สลับเป็น "กิจกรรมเดิม" เพื่อให้อัปโหลดรอบต่อไปลงที่เดียวกัน
   await loadEvents(ev.id);
   document.querySelector('input[name=mode][value=old]').checked = true;

@@ -57,7 +57,7 @@ const API = {
 
   /* ---- ผู้อัปโหลด (หรือผู้ดูแล) ---- */
   uploaderLogin: r => ({ name: requireUploader_(r) }),
-  createEvent:   r => { requireUploader_(r); return createEvent_(r.date, r.title); },
+  createEvent:   r => { requireUploader_(r); return createEvent_(r.date, r.title, r.endDate); },
   upload:        r => { const who = requireUploader_(r); return uploadPhoto_(r, who); },
 
   /* ---- ผู้ดูแล ---- */
@@ -359,11 +359,16 @@ function cleanName_(s, max) {
 }
 
 /** สร้างโฟลเดอร์กิจกรรม "ปปปป-ดด-วว ชื่อ" (พ.ศ.) ถ้ามีชื่อเดียวกันอยู่แล้วจะใช้โฟลเดอร์เดิม */
-function createEvent_(date, title) {
+function createEvent_(date, title, endDate) {
   if (!/^25\d\d-\d\d-\d\d$/.test(String(date || ''))) throw new Error('วันที่ไม่ถูกต้อง');
   title = cleanName_(title, 150);
   if (!title) throw new Error('กรุณาใส่ชื่อกิจกรรม');
-  const name = date + ' ' + title;
+  let name = date + ' ' + title;
+  // กิจกรรมหลายวัน → "2569-11-27 ถึง 2569-11-29 ชื่อ"
+  if (endDate && endDate !== date) {
+    if (!/^25\d\d-\d\d-\d\d$/.test(String(endDate)) || endDate < date) throw new Error('วันสิ้นสุดกิจกรรมไม่ถูกต้อง');
+    name = date + ' ถึง ' + endDate + ' ' + title;
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -670,9 +675,16 @@ function esc_(s) {
 
 const TH_MON_ = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 function splitName_(name) {
-  const m = /^(25\d\d)-(\d\d)-(\d\d)\s+(.*)$/.exec(name || '');
+  const m = /^(25\d\d)-(\d\d)-(\d\d)(?:\s*(?:ถึง|–|-)\s*(?:(?:(25\d\d)-)?(\d\d)-)?(\d\d)(?=\s))?\s+(.*)$/.exec(name || '');
   if (!m) return { date: '', title: name || '' };
-  return { date: (+m[3]) + ' ' + (TH_MON_[+m[2] - 1] || '') + ' ' + m[1], title: m[4] };
+  const y1 = m[1], m1 = +m[2], d1 = +m[3];
+  if (!m[6]) return { date: d1 + ' ' + (TH_MON_[m1 - 1] || '') + ' ' + y1, title: m[7] };
+  const y2 = m[4] || y1, m2 = m[5] ? +m[5] : m1, d2 = +m[6];
+  let date;
+  if (y2 !== y1) date = d1 + ' ' + TH_MON_[m1 - 1] + ' ' + y1 + ' – ' + d2 + ' ' + TH_MON_[m2 - 1] + ' ' + y2;
+  else if (m2 !== m1) date = d1 + ' ' + TH_MON_[m1 - 1] + ' – ' + d2 + ' ' + TH_MON_[m2 - 1] + ' ' + y1;
+  else date = d1 + '–' + d2 + ' ' + TH_MON_[m1 - 1] + ' ' + y1;
+  return { date, title: m[7] };
 }
 
 /** สร้าง/อัปเดตหน้าแชร์ของอัลบั้ม ใช้รูปปกปัจจุบัน */
