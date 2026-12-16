@@ -199,6 +199,7 @@ async function init() {
       const s = splitEvent(a.name);
       return Object.assign(a, { title: s.title, date: s.date, year: academicYear(a.name) });
     });
+    ALBUMS.forEach(a => checkShare(a));   // ตรวจล่วงหน้าว่าหน้าแชร์ (มีรูปปก) พร้อมแล้ว
     YEARS = [...new Set(ALBUMS.map(a => a.year))].sort((a, b) => a === OTHER ? 1 : b === OTHER ? -1 : b - a);
     $('years').innerHTML = '';
     YEARS.forEach(y => {
@@ -254,6 +255,7 @@ async function openAlbum(id) {
   show('album');
   const a = ALBUMS.find(x => x.id === id);
   curAlbum = a || null;
+  if (a) checkShare(a);
   document.querySelector('.share-row').hidden = !a;
   $('albumTitle').textContent = a ? a.title : 'อัลบั้ม';
   $('albumSub').textContent = a ? [a.date, a.year !== OTHER ? 'ปีการศึกษา ' + a.year : '', a.count.toLocaleString('th-TH') + ' รูป'].filter(Boolean).join(' · ') : '';
@@ -308,7 +310,34 @@ const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 let curAlbum = null;
 const PAGES = String(window.BEN2PH_PAGES || SHARE_BASE);
 /** มีหน้าแชร์ (รูปปกขึ้นใน LINE) ใช้หน้านั้น ไม่มีใช้ลิงก์อัลบั้มปกติ */
-function albumLink(a) { return a.share ? PAGES + 'a/' + a.id + '.html' : SHARE_BASE + '#e=' + encodeURIComponent(a.id); }
+/* หน้าแชร์ (มีรูปปก) ขึ้นบน GitHub Pages ช้ากว่าตอนสร้าง 1–2 นาที ถ้าส่งลิงก์ไป LINE ก่อนหน้าแชร์พร้อม
+   LINE จะจำตัวอย่างลิงก์แบบไม่มีปกไว้ตลอด → ตรวจก่อนว่าพร้อม และต่อท้าย ?v= ตามรูปปก ให้ LINE ดึงใหม่เมื่อปกเปลี่ยน */
+const shareInfo = {};   // id → { ok, v }
+async function checkShare(a) {
+  if (!a.share) return null;
+  if (shareInfo[a.id] && shareInfo[a.id].ok) return shareInfo[a.id];
+  try {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(PAGES + 'a/' + a.id + '.html?nc=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(tm);
+    const html = r.ok ? await r.text() : '';
+    const m = html.match(/og:image" content="([^"]+)"/);
+    let ok = false, v = '';
+    if (m) {
+      v = (m[1].match(/[?&]v=([\w-]+)/) || [])[1] || '';
+      const j = await fetch(m[1].replace(/&amp;/g, '&'), { method: 'HEAD', cache: 'no-store' });
+      ok = j.ok;
+    }
+    shareInfo[a.id] = { ok, v };
+  } catch (e) { shareInfo[a.id] = { ok: false, v: '' }; }
+  return shareInfo[a.id];
+}
+function albumLink(a) {
+  const si = shareInfo[a.id];
+  if (a.share && si && si.ok) return PAGES + 'a/' + a.id + '.html' + (si.v ? '?v=' + si.v : '');
+  return SHARE_BASE + '#e=' + encodeURIComponent(a.id);
+}
+function sharePending(a) { return a.share && !(shareInfo[a.id] && shareInfo[a.id].ok); }
 function albumText(a) {
   return '📷 ภาพกิจกรรม: ' + a.title + '\n' +
     [a.date ? '🗓 ' + a.date : '', a.count.toLocaleString('th-TH') + ' รูป'].filter(Boolean).join(' · ') + '\n' +
@@ -322,7 +351,9 @@ function shareLine(a) {
   window.open(url, '_blank', 'noopener');
 }
 async function copyAlbum(a, btn) {
-  const t = albumText(a), label = btn.textContent;
+  const label = btn.textContent;
+  if (sharePending(a)) await checkShare(a);
+  const t = albumText(a);
   try {
     await navigator.clipboard.writeText(t);
   } catch (e) {
@@ -332,8 +363,10 @@ async function copyAlbum(a, btn) {
     try { document.execCommand('copy'); } catch (_) { prompt('คัดลอกข้อความนี้', t); }
     ta.remove();
   }
-  btn.textContent = 'คัดลอกแล้ว วางในกลุ่ม LINE ได้เลย';
-  setTimeout(() => btn.textContent = label, 2200);
+  btn.textContent = sharePending(a)
+    ? 'คัดลอกแล้ว (หน้าแชร์ที่มีรูปปกยังไม่พร้อม รอ 2 นาทีแล้วคัดลอกใหม่จะได้รูปปก)'
+    : 'คัดลอกแล้ว วางในกลุ่ม LINE ได้เลย';
+  setTimeout(() => btn.textContent = label, sharePending(a) ? 6000 : 2200);
 }
 $('lineBtn').onclick = () => curAlbum && shareLine(curAlbum);
 $('copyBtn').onclick = () => curAlbum && copyAlbum(curAlbum, $('copyBtn'));
