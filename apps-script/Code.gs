@@ -249,7 +249,7 @@ function listPhotos_(eventId, force) {
   const cache = CacheService.getScriptCache();
   const hit = force ? null : cacheGetBig_(cache, 'ph_' + eventId);
   if (hit) {
-    // ถ้าจำนวนรูปล่าสุด (แคช 30 นาที) ไม่ตรงกับรายการที่จำไว้ แปลว่ามีคนเพิ่ม/ลบรูปผ่าน Drive → อ่านใหม่
+    // ถ้าจำนวนรูปล่าสุดไม่ตรงกับรายการที่จำไว้ แปลว่ามีคนเพิ่ม/ลบรูปผ่าน Drive → อ่านใหม่
     const sum = cache.get('sum_' + eventId);
     const cnt = sum ? JSON.parse(sum).count : hit.length;
     if (cnt === hit.length) return hit.map(r => ({ id: r[0], name: r[1], t: r[2] }));
@@ -276,6 +276,10 @@ function listPhotos_(eventId, force) {
   list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   // อัลบั้มใหญ่ (หลายพันรูป) เกินขนาดแคชต่อช่อง 100KB → แบ่งเก็บหลายช่อง จำไว้ 6 ชม. (ล้างเมื่ออัปโหลดผ่านระบบ)
   try { cachePutBig_(cache, 'ph_' + eventId, list.map(f => [f.id, f.name, f.t]), 21600); } catch (e) {}
+  // ได้จำนวนรูปและรูปปกไปพร้อมกัน → ไม่ต้องไล่นับโฟลเดอร์ซ้ำตอนเปิดหน้ารายการอัลบั้ม
+  let cover = '', coverName = null;
+  for (const f of list) if (coverName === null || f.name < coverName) { coverName = f.name; cover = f.id; }
+  try { cache.put('sum_' + eventId, JSON.stringify({ count: list.length, cover: cover }), list.length ? 21600 : 60); } catch (e) {}
   return list;
 }
 
@@ -324,8 +328,8 @@ function summary_(eventId) {
     } while (token);
   }
   const out = { count: count, cover: cover };
-  // ยังไม่มีรูป → จำไว้แค่ 1 นาที (เผื่อมีคนกำลังใส่รูปผ่าน Drive) · มีรูปแล้ว → 30 นาที
-  cache.put('sum_' + eventId, JSON.stringify(out), count ? 1800 : 60);
+  // ยังไม่มีรูป → จำไว้แค่ 1 นาที (เผื่อมีคนกำลังใส่รูปผ่าน Drive) · มีรูปแล้ว → 6 ชม. (ตัวตั้งเวลาอ่านใหม่ทุกชั่วโมง)
+  cache.put('sum_' + eventId, JSON.stringify(out), count ? 21600 : 60);
   return out;
 }
 
@@ -769,10 +773,11 @@ function shareAllEventFolders() {
   return changed;
 }
 
-/** อ่านรายการรูปของทุกอัลบั้มใหม่ล่วงหน้า (ตัวตั้งเวลาเรียกทุก 4 ชม.) — นักเรียนจะไม่ต้องรออัลบั้มใหญ่โหลดนาน */
+/** อ่านรายการรูป + จำนวนรูป/รูปปก ของทุกอัลบั้มใหม่ล่วงหน้า (ตัวตั้งเวลาเรียกทุก 1 ชม.) — นักเรียนจะไม่ต้องรออัลบั้มใหญ่โหลดนาน */
 function warmPhotoCache() {
   const t0 = Date.now();
   let n = 0;
+  clearEventsCache_();   // เผื่อมีโฟลเดอร์กิจกรรมใหม่ที่สร้างผ่าน Drive
   for (const ev of listEvents_()) {
     if (Date.now() - t0 > 5 * 60 * 1000) break;   // กันเกินเวลา 6 นาทีของ Apps Script
     try { listPhotos_(ev.id, true); n++; } catch (e) {}
@@ -780,13 +785,13 @@ function warmPhotoCache() {
   Logger.log('อ่านรายการรูปใหม่ ' + n + ' อัลบั้ม ใช้ ' + Math.round((Date.now() - t0) / 1000) + ' วินาที');
 }
 
-/** รันครั้งเดียวจาก editor: ตั้งเวลาให้ warmPhotoCache ทำงานทุก 4 ชั่วโมง */
+/** รันครั้งเดียวจาก editor: ตั้งเวลาให้ warmPhotoCache ทำงานทุก 1 ชั่วโมง */
 function setupWarmTrigger() {
   for (const t of ScriptApp.getProjectTriggers()) {
     if (t.getHandlerFunction() === 'warmPhotoCache') ScriptApp.deleteTrigger(t);
   }
-  ScriptApp.newTrigger('warmPhotoCache').timeBased().everyHours(4).create();
-  Logger.log('ตั้งเวลาเรียบร้อย: warmPhotoCache ทุก 4 ชั่วโมง');
+  ScriptApp.newTrigger('warmPhotoCache').timeBased().everyHours(1).create();
+  Logger.log('ตั้งเวลาเรียบร้อย: warmPhotoCache ทุก 1 ชั่วโมง');
 }
 
 /** ล้างจำนวนรูป/รายการรูปที่จำไว้ของทุกอัลบั้ม (รันจาก editor เมื่อใส่รูปผ่าน Drive แล้วหน้าเว็บยังไม่อัปเดต) */
