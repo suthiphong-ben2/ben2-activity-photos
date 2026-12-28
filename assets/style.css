@@ -241,3 +241,11 @@ body>.wrap{flex:1;width:100%}
 footer.credit{margin-top:auto}
 main a:not(.btn):not(.album):not(.linkbtn){color:#FFD56B}
 @media (max-width:600px){.album-head h2{font-size:22px}}
+/* ปุ่มภาคเรียน */
+.sems{display:flex;gap:4px;margin-top:14px;padding:4px;background:#0B1328;border:1px solid var(--line);border-radius:999px;width:fit-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.sem{font:inherit;font-size:14px;font-weight:500;border:0;background:transparent;color:#C9D2F0;padding:7px 16px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.sem small{font-size:12px;color:var(--muted);margin-left:2px;font-variant-numeric:tabular-nums}
+.sem:hover{color:#fff}
+.sem[aria-pressed="true"]{background:var(--gold);color:#0A1024}
+.sem[aria-pressed="true"] small{color:#0A1024b3}
+@media (max-width:600px){.sem{padding:7px 12px;font-size:13px}}

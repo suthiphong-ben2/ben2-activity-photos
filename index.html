@@ -16,10 +16,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=12">
 <link rel="icon" type="image/png" href="favicon.png">
-<script src="config.js?v=11"></script>
-<script src="assets/common.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="assets/common.js?v=12"></script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -48,6 +48,7 @@
         <a class="btn ghost small" href="#face">ค้นหาด้วยใบหน้า</a>
       </div>
       <div class="year-head"><h2 id="yearTitle">กำลังโหลดอัลบั้ม…</h2><span id="yearInfo"></span></div>
+      <div class="sems" id="sems" role="group" aria-label="ภาคเรียน" hidden></div>
       <p id="albumsStatus" class="status"></p>
       <div id="albums" class="albums" style="margin-top:12px"></div>
     </section>
@@ -160,16 +161,23 @@ const PAGE = 120;
 const OTHER = 'อื่นๆ';
 let ALBUMS = [];          // [{id, name, title, date, year, count, cover}]
 let YEARS = [];
-let curYear = '';
+let curYear = '', curSem = '';
 
-/* ---------- ปีการศึกษา: เปิดเทอม พ.ค. — ก่อน พ.ค. นับเป็นปีการศึกษาก่อนหน้า ---------- */
+/* ---------- ปีการศึกษา/ภาคเรียน (ดูจากวันเริ่มกิจกรรมในชื่อโฟลเดอร์)
+   ภาคเรียนที่ 1: 1 เม.ย. – 30 ก.ย. · ภาคเรียนที่ 2: 1 ต.ค. – 31 มี.ค. ปีถัดไป
+   ม.ค.–มี.ค. นับเป็นภาคเรียนที่ 2 ของปีการศึกษาก่อนหน้า ---------- */
 function academicYear(name) {
   const m = /^(25\d\d)-(\d\d)-\d\d/.exec(name || '');
   if (!m) return OTHER;
-  return String(+m[2] >= 5 ? +m[1] : +m[1] - 1);
+  return String(+m[2] >= 4 ? +m[1] : +m[1] - 1);
+}
+function semesterOf(name) {
+  const m = /^25\d\d-(\d\d)-\d\d/.exec(name || '');
+  if (!m) return '';
+  return +m[1] >= 4 && +m[1] <= 9 ? '1' : '2';
 }
 
-/* ---------- เส้นทางในหน้า (#y=2569 · #e=ID · #face · #optout) ---------- */
+/* ---------- เส้นทางในหน้า (#y=2569 · #y=2569&s=1 · #e=ID · #face · #optout) ---------- */
 function show(view) {
   ['albums', 'album', 'face', 'optout'].forEach(v => $('v-' + v).hidden = v !== view);
 }
@@ -182,8 +190,9 @@ function route() {
   else if (h === '#optout') { show('optout'); loadModels().catch(() => {}); }
   else if ((m = /^#e=(.+)$/.exec(h))) openAlbum(decodeURIComponent(m[1]));
   else {
-    m = /^#y=(.+)$/.exec(h);
+    m = /^#y=([^&]+)(?:&s=([12]))?$/.exec(h);
     const y = m ? decodeURIComponent(m[1]) : '';
+    if (m) curSem = m[2] || '';
     show('albums');
     if (ALBUMS.length) renderAlbums(YEARS.includes(y) ? y : (curYear || YEARS[0]));
   }
@@ -198,7 +207,7 @@ async function init() {
     const list = await api('albums');
     ALBUMS = list.filter(a => a.count > 0).map(a => {
       const s = splitEvent(a.name);
-      return Object.assign(a, { title: s.title, date: s.date, year: academicYear(a.name) });
+      return Object.assign(a, { title: s.title, date: s.date, year: academicYear(a.name), sem: semesterOf(a.name) });
     });
     ALBUMS.forEach(a => checkShare(a));   // ตรวจล่วงหน้าว่าหน้าแชร์ (มีรูปปก) พร้อมแล้ว
     YEARS = [...new Set(ALBUMS.map(a => a.year))].sort((a, b) => a === OTHER ? 1 : b === OTHER ? -1 : b - a);
@@ -226,7 +235,24 @@ function renderAlbums(year) {
   const q = $('q').value.trim().toLowerCase();
   curYear = year;
   document.querySelectorAll('#years .chip').forEach(b => b.setAttribute('aria-pressed', String(!q && b.dataset.y === year)));
-  const list = q ? ALBUMS.filter(a => a.title.toLowerCase().includes(q)) : ALBUMS.filter(a => a.year === year);
+  const ofYear = ALBUMS.filter(a => a.year === year);
+  // ปุ่มภาคเรียน: ทั้งปี / ภาคเรียนที่ 1 / ภาคเรียนที่ 2 (แสดงเฉพาะปีการศึกษาที่มีวันที่)
+  const sems = $('sems');
+  sems.hidden = !!q || year === OTHER;
+  if (!sems.hidden) {
+    sems.innerHTML = '';
+    [['', 'ทั้งปี'], ['1', 'ภาคเรียนที่ 1'], ['2', 'ภาคเรียนที่ 2']].forEach(([v, label]) => {
+      const n = v ? ofYear.filter(a => a.sem === v).length : ofYear.length;
+      const b = document.createElement('button');
+      b.className = 'sem';
+      b.innerHTML = label + ' <small></small>';
+      b.querySelector('small').textContent = n;
+      b.setAttribute('aria-pressed', String(curSem === v));
+      b.onclick = () => { location.hash = 'y=' + encodeURIComponent(year) + (v ? '&s=' + v : ''); };
+      sems.appendChild(b);
+    });
+  }
+  const list = q ? ALBUMS.filter(a => a.title.toLowerCase().includes(q)) : ofYear.filter(a => !curSem || a.sem === curSem);
   $('yearTitle').textContent = q ? 'ผลการค้นหา "' + $('q').value.trim() + '"' : (year === OTHER ? 'อัลบั้มอื่นๆ' : 'ปีการศึกษา ' + year);
   const photos = list.reduce((s, a) => s + a.count, 0);
   $('yearInfo').textContent = list.length ? list.length + ' อัลบั้ม · ' + photos.toLocaleString('th-TH') + ' รูป' : '';
@@ -260,7 +286,7 @@ async function openAlbum(id) {
   document.querySelector('.share-row').hidden = !a;
   $('albumTitle').textContent = a ? a.title : 'อัลบั้ม';
   $('albumSub').textContent = a ? [a.date, a.year !== OTHER ? 'ปีการศึกษา ' + a.year : '', a.count.toLocaleString('th-TH') + ' รูป'].filter(Boolean).join(' · ') : '';
-  $('backAlbums').href = a ? '#y=' + encodeURIComponent(a.year) : '#';
+  $('backAlbums').href = a ? '#y=' + encodeURIComponent(a.year) + (curSem && a.year === curYear ? '&s=' + curSem : '') : '#';
   $('albumGrid').querySelectorAll('img').forEach(i => io.unobserve(i));
   $('albumGrid').innerHTML = '';
   $('moreBtn').hidden = true;
